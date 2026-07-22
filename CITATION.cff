@@ -3,6 +3,10 @@ message: "If you use this software, please cite it as described below."
 type: software
 title: "COBRA: Constructive Backtracking for Rooted Arc-Disjoint Trees in Mobile Ad Hoc Networks"
 version: 1.0.0
+date-released: 2026-07-22
+doi: "10.5281/zenodo.21491835"
+url: "https://doi.org/10.5281/zenodo.XXXXXXXX"
+repository-code: "https://github.com/NETSERV-UAH/COBRA-algorithm-code"
 license: Apache-2.0
 abstract: "MATLAB implementations of the COBRA and MDTA algorithms for constructing rooted link-disjoint multicast trees in mobile ad hoc networks."
 keywords:

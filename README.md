@@ -67,6 +67,8 @@ This software is provided for research and reproducibility. Validate results and
 
 If you use this software, please cite the release-specific software record and the associated article when available. Citation metadata is provided in `CITATION.cff`.
 
+Manso, N., Lopez-Pajares, D., Carral, J. A., Carrascal, D., and Martinez-Yelmo, I. (2026). COBRA: Constructive Backtracking for Rooted Arc-Disjoint Trees in Mobile Ad Hoc Networks (Version 1.0.0). Zenodo. https://doi.org/10.5281/zenodo.21491835
+
 ## License
 
 This software is licensed under the Apache License 2.0. See `LICENSE` for details.
