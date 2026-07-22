@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as described below."
+type: software
+title: "COBRA: Constructive Backtracking for Rooted Arc-Disjoint Trees in Mobile Ad Hoc Networks"
+version: 1.0.0
+license: Apache-2.0
+abstract: "MATLAB implementations of the COBRA and MDTA algorithms for constructing rooted link-disjoint multicast trees in mobile ad hoc networks."
+keywords:
+  - multicast routing
+  - mobile ad hoc networks
+  - arc-disjoint trees
+  - MATLAB
+authors:
+  - family-names: Manso
+    given-names: Nicolas
+    orcid: "https://orcid.org/0009-0000-6862-1872"
+    affiliation: "Universidad de Alcalá, Escuela Politécnica Superior, Departamento de Automática"
+  - family-names: Lopez-Pajares
+    given-names: Diego
+    orcid: "https://orcid.org/0000-0002-8959-4321"
+    affiliation: "Universidad de Alcalá, Escuela Politécnica Superior, Departamento de Automática"
+  - family-names: Carral
+    given-names: J. A.
+    orcid: "https://orcid.org/0000-0002-5545-9463"
+    affiliation: "Universidad de Alcalá, Escuela Politécnica Superior, Departamento de Automática"
+  - family-names: Carrascal
+    given-names: David
+    orcid: "https://orcid.org/0000-0002-6982-9365"
+    affiliation: "Universidad de Alcalá, Escuela Politécnica Superior, Departamento de Automática"
+  - family-names: Martinez-Yelmo
+    given-names: Isaias
+    orcid: "https://orcid.org/0000-0001-9648-8669"
+    affiliation: "Universidad de Alcalá, Escuela Politécnica Superior, Departamento de Automática"
