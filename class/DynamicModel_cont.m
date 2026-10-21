@@ -13,6 +13,17 @@ classdef DynamicModel_cont
         simTime {mustBeNumeric} = 1;
         interstateTime {mustBeNumeric} = 0;
         name {mustBeText} = "UnnamedModel";
+        mobilityModel {mustBeText} = "article-rwp-legacy";
+        dimensions {mustBeNumeric} = 2;
+        altitudeMin {mustBeNumeric} = 0;
+        altitudeMax {mustBeNumeric} = 0;
+        gaussMarkovAlpha {mustBeNumeric} = 0;
+        meanSpeed {mustBeNumeric} = 0;
+        speedStd {mustBeNumeric} = 0;
+        meanHeading {mustBeNumeric} = 0;
+        headingStd {mustBeNumeric} = 0;
+        meanClimb {mustBeNumeric} = 0;
+        climbStd {mustBeNumeric} = 0;
     end
     
     methods
