@@ -1,5 +1,6 @@
 function [routes_by_destination,updated_cost_matrix,multicast_trees] = ConstructionPhase(base_cost_matrix, hop_planes, src, dst, num_trees, disjoint_mode, weight)
-%CONSTRUCTIONPHASE Builds link-disjoint multicast trees from exploration data.
+%CONSTRUCTIONPHASE Builds single-parent multicast trees from exploration data.
+% Reviewer 3, comment 1 variant; not the implementation used for the article results.
 % Inputs:
 %   base_cost_matrix - N-by-N-by-K adjacency cost matrix.
 %   hop_planes       - Hop-count matrix returned by ExplorationPhase.
@@ -21,10 +22,11 @@ routes_by_destination=cell(1,num_destinations);
 
 
 bypass_availability=inf(num_nodes,num_nodes,num_trees);
+parent=zeros(num_nodes,num_trees); % Accepted parents persist across destinations.
 for i=1:num_destinations
-    [destination_routes,updated_cost_matrix,updated_hop_planes,bypass_availability] = ...
+    [destination_routes,updated_cost_matrix,updated_hop_planes,bypass_availability,parent] = ...
         LinkMode(updated_cost_matrix,updated_hop_planes,src,dst(i),num_trees, ...
-        disjoint_mode,bypass_availability,i,base_cost_matrix,weight);
+        disjoint_mode,bypass_availability,i,base_cost_matrix,weight,parent);
     if isempty(destination_routes)
         routes_by_destination(1,i)={[]};
     else
@@ -55,8 +57,8 @@ end
 
 
 end
-function [routes_by_destination, updated_cost_planes,updated_hop_planes,bypass_availability]=LinkMode(cost_planes,hop_planes,src,dst,num_trees,disjoint_mode,bypass_availability,~,base_cost_matrix,weight)
-%LINKMODE Constructs candidate link-disjoint routes for one destination.
+function [routes_by_destination, updated_cost_planes,updated_hop_planes,bypass_availability,parent]=LinkMode(cost_planes,hop_planes,src,dst,num_trees,disjoint_mode,bypass_availability,~,base_cost_matrix,weight,parent)
+%LINKMODE Constructs routes consistent with each tree's accepted parent map.
 % Inputs:
 %   cost_planes, hop_planes - Current cost and hop-count planes.
 %   src, dst               - Source and current destination node indices.
@@ -65,8 +67,9 @@ function [routes_by_destination, updated_cost_planes,updated_hop_planes,bypass_a
 %   bypass_availability    - Bypass-edge availability planes.
 %   base_cost_matrix       - Original edge-cost matrix.
 %   weight                 - Cost and hop weighting vector.
+%   parent                 - Accepted parent of each vertex in each tree.
 % Outputs:
-%   routes_by_destination, updated_cost_planes, updated_hop_planes, bypass_availability - Updated route state.
+%   routes_by_destination, updated_cost_planes, updated_hop_planes, bypass_availability, parent - Updated route state.
 
 routes_by_destination=cell(1,1);
 num_tree_planes=size(cost_planes,3);
@@ -92,6 +95,7 @@ end
 
 for i=1:num_tree_planes
 
+    other_trees=setdiff(1:num_tree_planes,i);
     working_cost_planes=updated_cost_planes;
     working_hop_planes = updated_hop_planes;
     
@@ -123,31 +127,41 @@ for i=1:num_tree_planes
     last_chance = true;
     bypass_edges=zeros(0,2);
     while (next_hop~=src && ~isnan(next_hop))
-        [previous_hop,next_hop,available_nodes]=GetNextNode(next_hop,available_nodes);
-        if(previous_hop==dst && isnan(next_hop))
-            if (disjoint_mode == "arc-disjoint" && last_chance)
-                prior_hop = previous_hop;
-                [previous_hop,next_hop,bypass_availability]=GetNextNodeInBypass(rollback_edges,bypass_availability,previous_hop,i);
-                if (~isnan(next_hop))
-                    last_chance = true;
-                    bypass_edges=[bypass_edges;[previous_hop,next_hop]];
-                    if(previous_hop ~= prior_hop)
-                        idx = find(sum(rollback_edges == previous_hop,2));
-                        candidate_route = [candidate_route,flip(rollback_edges(idx(end):end,1)')];
+        if parent(next_hop,i) ~= 0
+            % Join the existing tree at its first encountered vertex.
+            % Earlier vertices in this backward search are new to this tree.
+            while next_hop ~= src
+                next_hop=parent(next_hop,i);
+                candidate_route(end+1)=next_hop; %#ok<AGROW>
+            end
+        else
+            [previous_hop,next_hop,available_nodes]=GetNextNode(next_hop,available_nodes);
+            if(previous_hop==dst && isnan(next_hop))
+                if (disjoint_mode == "arc-disjoint" && last_chance)
+                    prior_hop = previous_hop;
+                    [previous_hop,next_hop,bypass_availability]=GetNextNodeInBypass(rollback_edges,bypass_availability,previous_hop,i);
+                    if (~isnan(next_hop))
+                        last_chance = true;
+                        bypass_edges=[bypass_edges;[previous_hop,next_hop]];
+                        if(previous_hop ~= prior_hop)
+                            idx = find(sum(rollback_edges == previous_hop,2));
+                            candidate_route = [candidate_route,flip(rollback_edges(idx(end):end,1)')];
+                        end
+                    else
+                        last_chance = false;
                     end
                 else
-                    last_chance = false;
+                    break;
                 end
-            else
-                break;
             end
-        end
 
-        if((next_hop==dst) || isnan(next_hop) || ismember(next_hop,candidate_route))
-            [next_hop,candidate_route,rollback_edges]=CheckHopBack(previous_hop, candidate_route, available_nodes,rollback_edges);
-        else
-            rollback_edges=[];
-            candidate_route=[candidate_route next_hop];
+            if((next_hop==dst) || isnan(next_hop) || ismember(next_hop,candidate_route) || ...
+                    ~ArcAvailable(next_hop,previous_hop,i,other_trees,parent,disjoint_mode))
+                [next_hop,candidate_route,rollback_edges]=CheckHopBack(previous_hop, candidate_route, available_nodes,rollback_edges);
+            else
+                rollback_edges=[];
+                candidate_route=[candidate_route next_hop];
+            end
         end
 
         if(next_hop==src)
@@ -156,10 +170,15 @@ for i=1:num_tree_planes
 
 
 
-            reverse_candidate_route=candidate_route;
             candidate_route=flip(candidate_route);
             [working_cost_planes,candidate_route]=CorrectLoopInPath(candidate_route,cost_planes,working_cost_planes);
+            reverse_candidate_route=flip(candidate_route); % Reserve only retained arcs.
             route_edges=[reverse_candidate_route(1:end-1)',reverse_candidate_route(2:end)'];
+
+            % Commit only a complete path; failed searches never assign parents.
+            for ix=1:size(route_edges,1)
+                parent(route_edges(ix,1),i)=route_edges(ix,2);
+            end
 
             ordinary_route_edges = route_edges(~ismember(route_edges,bypass_edges,"rows"),:);
 
@@ -168,15 +187,15 @@ for i=1:num_tree_planes
             unused_bypass_edges = bypass_edges(~ismember(bypass_edges,route_edges,'rows'),:);
 
             for ix=1:size(ordinary_route_edges,1)
-                bypass_availability(ordinary_route_edges(ix,1),ordinary_route_edges(ix,2),setdiff(1:size(bypass_availability,3),i))=base_cost_matrix(ordinary_route_edges(ix,1),ordinary_route_edges(ix,2));
-                [working_cost_planes]= UpdateMtrxCost(ordinary_route_edges(ix,2),ordinary_route_edges(ix,1), working_cost_planes,i,base_cost_matrix);
+                if ~any(parent(ordinary_route_edges(ix,2),:) == ordinary_route_edges(ix,1))
+                    bypass_availability(ordinary_route_edges(ix,1),ordinary_route_edges(ix,2),other_trees)=base_cost_matrix(ordinary_route_edges(ix,1),ordinary_route_edges(ix,2));
+                end
+                [working_cost_planes]= UpdateMtrxCost(ordinary_route_edges(ix,2),ordinary_route_edges(ix,1), working_cost_planes,i,base_cost_matrix,parent);
             end
             for ix = 1:size(used_bypass_edges,1)
-                working_cost_planes(bypass_edges(ix,2),bypass_edges(ix,1),i) = base_cost_matrix(bypass_edges(ix,2),bypass_edges(ix,1));
+                working_cost_planes(used_bypass_edges(ix,2),used_bypass_edges(ix,1),i) = base_cost_matrix(used_bypass_edges(ix,2),used_bypass_edges(ix,1));
             end
-            for ix = 1:size(unused_bypass_edges,1)
-                bypass_availability = RestoreNotUsedCrossedLinks(bypass_edges,bypass_availability,base_cost_matrix);
-            end
+            bypass_availability = RestoreNotUsedCrossedLinks(unused_bypass_edges,bypass_availability,base_cost_matrix,parent);
             updated_hop_planes=working_hop_planes;
 
             updated_cost_planes=working_cost_planes;
@@ -185,21 +204,33 @@ for i=1:num_tree_planes
     end
     if(next_hop~=src)
         routes_by_destination{1,1}{end+1,1}=[];
-        bypass_availability = RestoreNotUsedCrossedLinks(bypass_edges,bypass_availability,base_cost_matrix);
+        bypass_availability = RestoreNotUsedCrossedLinks(bypass_edges,bypass_availability,base_cost_matrix,parent);
     end
 end
 end
 
-function bypass_availability = RestoreNotUsedCrossedLinks(bypass_edges,bypass_availability,base_cost_matrix)
+function bypass_availability = RestoreNotUsedCrossedLinks(bypass_edges,bypass_availability,base_cost_matrix,parent)
 %RESTORENOTUSEDCROSSEDLINKS Restores bypass costs for unused bypass edges.
 % Inputs:
 %   bypass_edges        - Candidate bypass edges.
 %   bypass_availability - Bypass-edge availability planes.
 %   base_cost_matrix     - Original edge-cost matrix.
+%   parent              - Accepted parents used to protect reserved arcs.
 % Outputs:
 %   bypass_availability - Restored bypass-edge availability planes.
 for link_idx = 1:size(bypass_edges,1)
-    bypass_availability(bypass_edges(link_idx,2),bypass_edges(link_idx,1),:) = base_cost_matrix(bypass_edges(link_idx,2),bypass_edges(link_idx,1));
+    if ~any(parent(bypass_edges(link_idx,1),:) == bypass_edges(link_idx,2))
+        bypass_availability(bypass_edges(link_idx,2),bypass_edges(link_idx,1),:) = base_cost_matrix(bypass_edges(link_idx,2),bypass_edges(link_idx,1));
+    end
+end
+end
+
+function available = ArcAvailable(tail,head,tree_index,other_trees,parent,disjoint_mode)
+%ARCAVAILABLE Checks parent consistency and reservations across trees.
+available=(parent(head,tree_index) == 0 || parent(head,tree_index) == tail) && ...
+    ~any(parent(head,other_trees) == tail);
+if disjoint_mode == "full-disjoint"
+    available=available && ~any(parent(tail,other_trees) == head);
 end
 end
 
@@ -310,13 +341,14 @@ next_node=previous_node;
 
 end
 
-function [cost_planes]= UpdateMtrxCost(next_hop,previous_node, cost_planes, tree_index,base_cost_matrix)
+function [cost_planes]= UpdateMtrxCost(next_hop,previous_node, cost_planes, tree_index,base_cost_matrix,parent)
 %UPDATEMTRXCOST Updates cost planes after accepting a link in one multicast tree.
 % Inputs:
 %   next_hop, previous_node - Endpoints of the accepted edge.
 %   cost_planes             - Current cost planes.
 %   tree_index              - Current multicast tree index.
 %   base_cost_matrix        - Original edge-cost matrix.
+%   parent                  - Accepted parents used to preserve reverse arcs.
 % Outputs:
 %   cost_planes - Cost planes with disallowed edge uses set to Inf.
 max_cost = max(base_cost_matrix(~isinf(base_cost_matrix)),[],"all");
@@ -324,8 +356,10 @@ max_cost = max(base_cost_matrix(~isinf(base_cost_matrix)),[],"all");
 cost_planes(next_hop,previous_node,tree_index)= cost_planes(next_hop,previous_node,tree_index)/(max_cost*10^4);
 cost_planes(previous_node,next_hop,tree_index)= inf;
 
-cost_planes(next_hop,previous_node,setdiff(1:end,tree_index)) = inf;
-cost_planes(previous_node,next_hop,setdiff(1:end,tree_index)) = inf;
+other_trees=setdiff(1:size(cost_planes,3),tree_index);
+reverse_assigned=parent(next_hop,other_trees) == previous_node;
+cost_planes(next_hop,previous_node,other_trees) = inf;
+cost_planes(previous_node,next_hop,other_trees(~reverse_assigned)) = inf;
 end
 
 function [modified_cost_planes,cycle_free_route]=CorrectLoopInPath(candidate_route,original_cost_planes,modified_cost_planes)

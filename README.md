@@ -1,5 +1,13 @@
 # COBRA and MDTA algorithms
 
+> **Supplementary single-parent variant** This
+> snapshot enforces one accepted parent per non-root vertex in each tree.
+> The numerical results reported in the article were obtained without this
+> change. This variant is supplied separately for inspection and additional
+> testing. See [the variant notes](SINGLE_PARENT_VARIANT.md) for changes,
+> and version provenance. The parent constraint applies
+> to both COBRA and MDTA because they share the construction phase.
+
 This repository provides MATLAB implementations of two algorithms:
 
 - **MDTA** constructs fully link-disjoint multicast trees.
@@ -46,6 +54,11 @@ cobra_results = RunMDTAorCobra(G, 1, [2 3], "Cobra", 2);
 - `test/dynamic_network/` contains the original continuous-simulation logic adapted to the public algorithm entry point, the 3D drone model, sequential and parallel launchers, and MATLAB tests.
 
 ## Experiments
+
+Runs performed with this snapshot use the supplementary construction variant.
+Their outputs must be kept separate from the original article results. The
+experiment commands below describe the inherited runners; they do not imply
+that the article's experiments have been repeated with this variant.
 
 Run static experiments on Usnet and Rand:
 
@@ -95,6 +108,10 @@ The standalone MILP can also be called as `cobra_maximally_disjoint_ilp(G, root,
 This software is provided for research and reproducibility. Validate results and parameter choices for the topology and scenario under study before relying on them.
 
 ## Citation
+
+The citation metadata below identifies the original software release. It does
+not identify an archived release of this supplementary variant. When referring
+specifically to the single-parent variant, also record its exact Git commit.
 
 If you use this software, please cite the release-specific software record and the associated article when available. Citation metadata is provided in `CITATION.cff`.
 
